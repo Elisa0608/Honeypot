@@ -1,0 +1,10 @@
+services:
+  honeypot:
+    build: .
+    ports:
+      - "127.0.0.1:2222:2222"
+      - "127.0.0.1:2323:2323"
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - ./logs:/app/logs
+    restart: unless-stopped
