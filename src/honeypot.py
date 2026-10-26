@@ -1,3 +1,5 @@
+import argparse
+import getpass
 import os
 import socket
 import datetime
@@ -12,6 +14,11 @@ def log_attempt(ip, username, password):
     print(log_line.strip())
     with open(LOG_FILE, "a") as f:
         f.write(log_line)
+
+def run_cli():
+    username = input("Username: ")
+    password = getpass.getpass("Password: ")
+    log_attempt("local CLI", username, password)
 
 def run_ssh_honeypot(host="0.0.0.0", port=2222):
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -47,4 +54,15 @@ def run_ssh_honeypot(host="0.0.0.0", port=2222):
             client_sock.close()
 
 if __name__ == "__main__":
-    run_ssh_honeypot()
+    parser = argparse.ArgumentParser(description="Run the SSH honeypot or record a local test attempt.")
+    parser.add_argument(
+        "--record",
+        action="store_true",
+        help="prompt for test credentials and record them locally without starting the server",
+    )
+    args = parser.parse_args()
+
+    if args.record:
+        run_cli()
+    else:
+        run_ssh_honeypot()
