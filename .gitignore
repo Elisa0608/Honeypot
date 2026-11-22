@@ -6,3 +6,4 @@ logs/*.log
 logs/*.json
 .pytest_cache/
 .ruff_cache/
+logs/*.jsonl
