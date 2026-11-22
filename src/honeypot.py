@@ -1,68 +1,143 @@
 import argparse
 import getpass
+import logging
 import os
 import socket
-import datetime
+import threading
 
-LOG_DIR = "logs"
-os.makedirs(LOG_DIR, exist_ok=True)
-LOG_FILE = os.path.join(LOG_DIR, "attempts.log")
+import paramiko
 
-def log_attempt(ip, username, password):
-    timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    log_line = f"[{timestamp}] IP: {ip} | User: {username} | Pass: {password}\n"
-    print(log_line.strip())
-    with open(LOG_FILE, "a") as f:
-        f.write(log_line)
+if __package__:
+    from src.logger import log_attempt
+    from src.telnet_server import run_telnet_honeypot
+else:
+    from logger import log_attempt
+    from telnet_server import run_telnet_honeypot
+
+MAX_CLIENTS = 50
+_slots = threading.BoundedSemaphore(MAX_CLIENTS)
+_logger = logging.getLogger(__name__)
+
+
+class HoneypotSSHServer(paramiko.ServerInterface):
+    def __init__(self, ip, port):
+        self.ip = ip
+        self.port = port
+
+    def check_auth_password(self, username, password):
+        log_attempt("ssh", self.ip, self.port, username, password)
+        return paramiko.AUTH_FAILED
+
+    def get_allowed_auths(self, username):
+        return "password"
+
+    def check_channel_request(self, kind, chanid):
+        return paramiko.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
+
+
+def _handle_ssh_client(client_sock, addr, host_key, port):
+    transport = None
+    try:
+        transport = paramiko.Transport(client_sock)
+        transport.add_server_key(host_key)
+        transport.banner_timeout = 10
+        transport.auth_timeout = 10
+        transport.start_server(server=HoneypotSSHServer(addr[0], port))
+        transport.join()
+    except (paramiko.SSHException, OSError, EOFError) as exc:
+        _logger.info("SSH client %s disconnected: %s", addr[0], exc)
+    finally:
+        try:
+            if transport is not None:
+                transport.close()
+        finally:
+            try:
+                client_sock.close()
+            finally:
+                _slots.release()
+
+
+def run_ssh_honeypot(host=None, port=2222):
+    host = host or os.environ.get("HONEYPOT_HOST", "127.0.0.1")
+    host_key = paramiko.RSAKey.generate(2048)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind((host, port))
+        server.listen(20)
+        _logger.info("SSH honeypot listening on %s:%s", host, port)
+
+        while True:
+            client_sock, addr = server.accept()
+            if not _slots.acquire(blocking=False):
+                client_sock.close()
+                continue
+            thread = threading.Thread(
+                target=_handle_ssh_client,
+                args=(client_sock, addr, host_key, port),
+                daemon=True,
+            )
+            try:
+                thread.start()
+            except RuntimeError:
+                _slots.release()
+                client_sock.close()
+                raise
+
 
 def run_cli():
     username = input("Username: ")
     password = getpass.getpass("Password: ")
-    log_attempt("local CLI", username, password)
+    log_attempt("local-cli", "127.0.0.1", 0, username, password)
 
-def run_ssh_honeypot(host="0.0.0.0", port=2222):
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind((host, port))
-    server.listen(5)
-    print(f"[*] SSH Honeypot pornit pe portul {port}...")
 
-    while True:
-        client_sock, addr = server.accept()
-        ip = addr[0]
-        print(f"[*] Conexiune nouă de la {ip}")
+def run_servers(protocol, host, ssh_port, telnet_port):
+    servers = []
+    if protocol in ("ssh", "both"):
+        servers.append((run_ssh_honeypot, (host, ssh_port)))
+    if protocol in ("telnet", "both"):
+        servers.append((run_telnet_honeypot, (host, telnet_port)))
 
-        try:
-            # Trimitem un banner SSH fals pt a simula un server real
-            client_sock.sendall(b"SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0.5\r\n")
-            
-            # Simulam cererea de utilizator si parola (simplificat pentru MVP)
-            client_sock.sendall(b"login: ")
-            username = client_sock.recv(1024).decode().strip()
-            
-            client_sock.sendall(b"password: ")
-            password = client_sock.recv(1024).decode().strip()
+    if len(servers) == 1:
+        target, args = servers[0]
+        target(*args)
+        return
 
-            # Logam tentativa de autentif.
-            log_attempt(ip, username, password)
+    threads = [
+        threading.Thread(target=target, args=args, daemon=True)
+        for target, args in servers
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
 
-            # Refuzam mereu autentificarea (comportament de honeypot)
-            client_sock.sendall(b"Permission denied, please try again.\r\n")
-        except Exception as e:
-            print(f"Erore: {e}")
-        finally:
-            client_sock.close()
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Run the SSH honeypot or record a local test attempt.")
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    parser = argparse.ArgumentParser(
+        description="Run SSH/Telnet honeypots or record a local test attempt."
+    )
+    parser.add_argument(
+        "--protocol",
+        choices=("ssh", "telnet", "both"),
+        default="ssh",
+        help="protocol to serve (default: ssh)",
+    )
+    parser.add_argument(
+        "--host",
+        default=None,
+        help="interface to bind (default: 127.0.0.1; HONEYPOT_HOST can override)",
+    )
+    parser.add_argument("--ssh-port", type=int, default=2222)
+    parser.add_argument("--telnet-port", type=int, default=2323)
     parser.add_argument(
         "--record",
         action="store_true",
-        help="prompt for test credentials and record them locally without starting the server",
+        help="prompt for test credentials and record metadata locally",
     )
     args = parser.parse_args()
 
     if args.record:
         run_cli()
     else:
-        run_ssh_honeypot()
+        run_servers(args.protocol, args.host, args.ssh_port, args.telnet_port)

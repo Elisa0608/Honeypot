@@ -1,8 +1,12 @@
+import logging
 import os
 import socket
 import threading
 
-from src.logger import log_attempt
+if __package__:
+    from src.logger import log_attempt
+else:
+    from logger import log_attempt
 
 IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
 ECHO = 1
@@ -12,6 +16,7 @@ MAX_LINE = 256
 TIMEOUT = 30
 MAX_CLIENTS = 50
 _slots = threading.BoundedSemaphore(MAX_CLIENTS)
+_logger = logging.getLogger(__name__)
 
 
 def read_line(conn):
@@ -48,10 +53,9 @@ def read_line(conn):
             buf.append(c)
 
 
-def handle(conn, addr):
-    ip, port = addr[0], addr[1]
-    conn.settimeout(TIMEOUT)
+def handle(conn, addr, port=2323):
     try:
+        conn.settimeout(TIMEOUT)
         conn.sendall(BANNER)
         for _ in range(MAX_ATTEMPTS):
             conn.sendall(b"login: ")
@@ -63,28 +67,38 @@ def handle(conn, addr):
             conn.sendall(bytes([IAC, WONT, ECHO]) + b"\r\n")
             if password is None:
                 return
-            log_attempt("telnet", ip, port, username, password)
+            log_attempt("telnet", addr[0], port, username, password)
             conn.sendall(b"Login incorrect\r\n\r\n")
-    except (socket.timeout, OSError):
-        pass
+    except OSError as exc:
+        _logger.info("Telnet client %s disconnected: %s", addr[0], exc)
     finally:
-        conn.close()
-        _slots.release()
+        try:
+            conn.close()
+        finally:
+            _slots.release()
 
 
 def run_telnet_honeypot(host=None, port=2323):
     host = host or os.environ.get("HONEYPOT_HOST", "127.0.0.1")
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind((host, port))
-    server.listen(20)
-    print(f"[*] Telnet honeypot pe {host}:{port}", flush=True)
-    while True:
-        conn, addr = server.accept()
-        if not _slots.acquire(blocking=False):
-            conn.close()
-            continue
-        threading.Thread(target=handle, args=(conn, addr), daemon=True).start()
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind((host, port))
+        server.listen(20)
+        _logger.info("Telnet honeypot listening on %s:%s", host, port)
+        while True:
+            conn, addr = server.accept()
+            if not _slots.acquire(blocking=False):
+                conn.close()
+                continue
+            thread = threading.Thread(
+                target=handle, args=(conn, addr, port), daemon=True
+            )
+            try:
+                thread.start()
+            except RuntimeError:
+                _slots.release()
+                conn.close()
+                raise
 
 
 if __name__ == "__main__":

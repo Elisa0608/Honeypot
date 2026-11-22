@@ -10,4 +10,4 @@ COPY src/ ./src/
 RUN useradd -m honeypot && mkdir -p /app/logs && chown -R honeypot /app
 USER honeypot
 
-CMD ["python", "-m", "src.honeypot"]
+CMD ["python", "-m", "src.honeypot", "--protocol", "both"]

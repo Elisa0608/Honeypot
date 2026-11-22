@@ -3,12 +3,24 @@ import json
 from src import logger
 
 
-def test_log_attempt_writes_one_json_line(tmp_path, monkeypatch):
+def test_log_attempt_writes_redacted_json_line(tmp_path, monkeypatch, capsys):
+    log_file = tmp_path / "attempts.jsonl"
     monkeypatch.setattr(logger, "LOG_DIR", str(tmp_path))
-    monkeypatch.setattr(logger, "LOG_FILE", str(tmp_path / "attempts.jsonl"))
-    logger.log_attempt("telnet", "1.2.3.4", 5555, "root", "pa\nss")
-    lines = (tmp_path / "attempts.jsonl").read_text().splitlines()
+    monkeypatch.setattr(logger, "LOG_FILE", str(log_file))
+
+    result = logger.log_attempt(
+        "telnet", "127.0.0.1", 2323, "test-user", "secret-password"
+    )
+
+    lines = log_file.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1
-    data = json.loads(lines[0])
-    assert data["ip"] == "1.2.3.4"
-    assert data["password"] == "pa\nss"
+    entry = json.loads(lines[0])
+    assert entry == result
+    assert entry["protocol"] == "telnet"
+    assert entry["ip"] == "127.0.0.1"
+    assert entry["port"] == 2323
+    assert entry["username"] == "test-user"
+    assert entry["password_submitted"] is True
+    assert "password" not in entry
+    assert "secret-password" not in lines[0]
+    assert "secret-password" not in capsys.readouterr().out
