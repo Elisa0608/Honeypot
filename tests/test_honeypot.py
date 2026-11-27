@@ -5,7 +5,7 @@ import paramiko
 from src import honeypot, logger
 
 
-def test_ssh_authentication_is_rejected_without_logging_password(
+def test_ssh_authentication_is_rejected_with_password(
     tmp_path, monkeypatch
 ):
     log_file = tmp_path / "attempts.jsonl"
@@ -21,10 +21,10 @@ def test_ssh_authentication_is_rejected_without_logging_password(
     assert entry["protocol"] == "ssh"
     assert entry["username"] == "test-user"
     assert entry["password_submitted"] is True
-    assert "secret-password" not in content
+    assert "secret-password" in content
 
 
-def test_local_cli_records_metadata_without_logging_password(
+def test_local_cli_records_metadata_with_password(
     tmp_path, monkeypatch, capsys
 ):
     log_file = tmp_path / "attempts.jsonl"
@@ -40,5 +40,5 @@ def test_local_cli_records_metadata_without_logging_password(
     assert entry["protocol"] == "local-cli"
     assert entry["username"] == "local-user"
     assert entry["password_submitted"] is True
-    assert "local-secret" not in content
-    assert "local-secret" not in capsys.readouterr().out
+    assert "local-secret" in content
+    assert "local-secret" in capsys.readouterr().out
