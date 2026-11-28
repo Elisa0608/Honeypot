@@ -30,9 +30,10 @@ credentials.
 
 Authentication attempts are appended as JSON Lines to `logs/attempts.jsonl`.
 Each entry includes the timestamp, protocol, client IP, honeypot port, username,
-and whether a password was submitted. Password values are never written or
-printed. Existing log files are not changed by the logger; an `attempts.log`
-created by an older version may contain plaintext passwords.
+and the submitted password (also printed to the console). The password is
+needed for the top-passwords statistics. Because the log contains plaintext
+passwords, `logs/` is git-ignored and must never be exposed outside the lab
+network or Docker.
 
 Docker Compose starts both listeners and publishes their ports only on the
 host's loopback interface.

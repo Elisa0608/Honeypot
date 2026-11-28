@@ -15,6 +15,7 @@ def log_attempt(protocol, ip, port, username, password=None):
         "ip": ip,
         "port": port,
         "username": username,
+        "password": password,
         "password_submitted": password is not None,
     }
     line = json.dumps(entry)
