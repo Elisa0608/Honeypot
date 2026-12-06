@@ -4,8 +4,10 @@ import socket
 import threading
 
 if __package__:
+    from src.fake_shell import run_fake_shell
     from src.logger import log_attempt
 else:
+    from fake_shell import run_fake_shell
     from logger import log_attempt
 
 IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
@@ -53,7 +55,16 @@ def read_line(conn):
             buf.append(c)
 
 
-def handle(conn, addr, port=2323):
+def _drain_pending_input(conn):
+    conn.settimeout(0.05)
+    try:
+        while conn.recv(1024):
+            pass
+    except TimeoutError:
+        pass
+
+
+def handle(conn, addr, port=2323, fake_shell=False):
     try:
         conn.settimeout(TIMEOUT)
         conn.sendall(BANNER)
@@ -68,6 +79,14 @@ def handle(conn, addr, port=2323):
             if password is None:
                 return
             log_attempt("telnet", addr[0], port, username, password)
+            if fake_shell:
+                run_fake_shell(
+                    lambda: read_line(conn),
+                    lambda text: conn.sendall(text.encode("utf-8")),
+                    username,
+                )
+                _drain_pending_input(conn)
+                return
             conn.sendall(b"Login incorrect\r\n\r\n")
     except OSError as exc:
         _logger.info("Telnet client %s disconnected: %s", addr[0], exc)
@@ -78,7 +97,7 @@ def handle(conn, addr, port=2323):
             _slots.release()
 
 
-def run_telnet_honeypot(host=None, port=2323):
+def run_telnet_honeypot(host=None, port=2323, fake_shell=False):
     host = host or os.environ.get("HONEYPOT_HOST", "127.0.0.1")
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
         server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -91,7 +110,9 @@ def run_telnet_honeypot(host=None, port=2323):
                 conn.close()
                 continue
             thread = threading.Thread(
-                target=handle, args=(conn, addr, port), daemon=True
+                target=handle,
+                args=(conn, addr, port, fake_shell),
+                daemon=True,
             )
             try:
                 thread.start()
