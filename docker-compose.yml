@@ -6,6 +6,15 @@ services:
     ports:
       - "127.0.0.1:2222:2222"
       - "127.0.0.1:2323:2323"
+    volumes:
+      - ./logs:/app/logs
+    restart: unless-stopped
+  dashboard:
+    build: .
+    command: ["python", "-m", "src.dashboard"]
+    environment:
+      DASHBOARD_HOST: "0.0.0.0"
+    ports:
       - "127.0.0.1:5000:5000"
     volumes:
       - ./logs:/app/logs
