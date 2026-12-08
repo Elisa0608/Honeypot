@@ -94,15 +94,17 @@ same local JSONL log.
 
 ## Docker
 
-Build and start the honeypot listeners:
+Build and start the honeypot listeners and dashboard:
 
 ```powershell
 docker compose up --build
 ```
 
-Compose starts SSH and Telnet and publishes their ports only on the host's
-loopback interface. It does not start the dashboard; run the dashboard locally
-as described above when Compose is stopped.
+Compose starts SSH and Telnet and publishes their ports on the host's loopback
+interface. The dashboard is available at
+[http://127.0.0.1:5000](http://127.0.0.1:5000). Both services share the local
+`logs/` directory, so the dashboard displays attempts collected by the
+honeypots.
 
 ## Logs and safety
 
