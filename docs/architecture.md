@@ -101,13 +101,14 @@ loopback or private IP addresses for a local demonstration.
 
 Run both listeners locally with `python -m src.honeypot --protocol both`. Add
 `--fake-shell` only for a controlled demonstration. The Docker image starts the
-SSH and Telnet listeners. The dashboard can be run locally in a separate
+SSH and Telnet listeners, and the dashboard can be run locally in a separate
 process with `python -m src.dashboard`.
 
-The current `docker-compose.yml` maps host port 5000, but its honeypot container
-command starts only the SSH/Telnet listeners. A port mapping alone does not
-start the dashboard. If a separate Compose dashboard service is added or
-merged, update this deployment description to match it.
+Docker Compose starts the honeypot listeners and dashboard as separate
+services. Both mount the local `logs/` directory, so the dashboard reads
+attempts recorded by the listeners. Compose publishes SSH, Telnet, and
+dashboard ports on the host's loopback interface; the dashboard is available
+at `http://127.0.0.1:5000`.
 
 ## Security assumptions and limitations
 
