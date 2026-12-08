@@ -1,0 +1,29 @@
+## Honeypot Security Review 
+
+- Petrar Anamaria
+- Lincă Bianca-Alexandra
+
+### Executive summary
+
+We found **no confirmed exploitable vulnerabilities** in the reviewed release candidate. The project’s default loopback bindings and the fake shell’s fixed responses help limit exposure in a local lab demo.
+
+However, this is a honeypot that intentionally collects and displays submitted credentials. That creates an important operational risk: **passwords are stored in plaintext** in logs and may appear in statistics. This is documented behavior, not a newly identified vulnerability, but it means the project should use fake credentials and remain isolated.
+
+### Findings
+
+**Confirmed findings: none.**
+
+There's a concern about unpinned Python dependencies and a mutable Docker base-image tag but it is a supply-chain and reproducibility risk. We did not confirm an exploitable vulnerability from it, so it is not included as a finding.
+
+### Security observations
+
+- **Credential handling:** The `README.md` warns that submitted passwords are logged in plaintext. Use only synthetic credentials; protect the log and export files, and don’t commit or share them.
+- **Network exposure:** The documented default is to bind services to localhost. The `docker-compose.yml` publishes ports on the host’s loopback interface. Changing those bindings or exposing the host could make the services reachable by other machines. Keep the demo on a controlled network.
+- **Fake shell:** The `src/fake_shell.py` returns predefined responses rather than executing commands on the host.
+- **Dependency integrity:** `requirements.txt` and the `Dockerfile` do not pin dependencies and the base image to immutable versions. Pinning them would improve reproducibility and reduce supply-chain exposure, but the review did not establish a current compromise.
+
+### Scope and limitations
+
+The review covered application code, Docker and Compose configuration, CI, dependencies, tests, and documentation. The project’s **17 tests passed**, Ruff passed, and the Compose configuration validated. The Docker image was not built or run as part of this review, and no external or live network testing was performed.
+
+**Overall assessment:** reasonable for a controlled local demonstration, provided it uses fake credentials and is not exposed to the public internet. This assessment is not a guarantee that the project is free of vulnerabilities.
