@@ -1,8 +1,13 @@
 # SSH/Telnet Honeypot
 
 This project runs fake SSH and Telnet login services for a controlled lab demo.
-They record attempted logins and reject authentication. They do not provide a
-real shell.
+They record attempted logins and reject authentication by default. An optional
+fake shell is available for controlled demos; it never provides a real system
+shell.
+
+See [docs/architecture.md](docs/architecture.md) for the architecture,
+authentication flows, logging/data flow, deployment notes, and security
+limitations.
 
 ## Install and run locally
 
@@ -23,6 +28,20 @@ python -m src.honeypot --protocol both
 SSH listens on port `2222` and Telnet on port `2323`. Both bind to
 `127.0.0.1` by default. To choose another interface, pass `--host` or set
 `HONEYPOT_HOST`. Only bind to a network you control.
+
+### Optional fake shell
+
+To let a connection enter a simulated shell after submitting any username and
+password, add `--fake-shell`:
+
+```powershell
+python -m src.honeypot --protocol both --fake-shell
+```
+
+The fake shell supports `help`, `ls`, `whoami`, `uname`, and `exit`. It returns
+predefined responses and never executes commands on the host. Without this
+option, both honeypots continue to reject all login attempts. Use fake
+credentials only; submitted passwords are logged in plaintext.
 
 For a local test entry that does not start either server:
 
@@ -105,3 +124,9 @@ logs. The `logs/` directory is excluded from Git.
 python -m pytest
 python -m ruff check .
 ```
+
+## AI usage
+
+We mainly used GitHub Copilot to help guide our work and think through
+architecture and project structure decisions, and to assist with debugging.
+We reviewed and tested the resulting changes as a team.
